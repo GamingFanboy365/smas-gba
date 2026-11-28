@@ -1,10 +1,11 @@
 # Builds the PC reference (hostrun) from an upstream snesrev/smw checkout.
 #   make -C tools/hostrun SMW=/path/to/smw
-# The game code (smb1/, smbll/) comes from this repository's game/ directory,
-# so the reference runs exactly the code the GBA build does; the SNES
-# emulator, the PPU and the rest of the PC runtime come from upstream.
+# The game code (smb1/, smbll/), the SNES emulator, the PPU and the rest of
+# the PC runtime all come from upstream: the GBA build's changes to the game
+# code (patches/smw-gba.patch) are all behind SMAS_GBA, so without it the
+# reference runs the same game code the GBA build does.
 SMW ?= ../../third_party/smw
-GAME ?= ../../game
+GAME ?= $(SMW)
 CC ?= cc
 CFLAGS ?= -O2 -g
 SAN ?=

@@ -8,7 +8,8 @@ the GBA's native 240×160.
 It isn't an emulator. snesrev's reverse-engineered C version of the two
 games ([snesrev/smw](https://github.com/snesrev/smw), which checks itself
 against the original game frame by frame) is compiled for the GBA's ARM7TDMI
-unchanged but for a few lines behind `SMAS_GBA`. Everything the games did
+unchanged but for a few lines behind `SMAS_GBA` (`patches/smw-gba.patch`).
+It isn't part of this repository: the build fetches it. Everything the games did
 through the SNES's hardware (video, sound, joypad, saves) is reimplemented
 for the GBA's in `gba/`. The approach follows the porting guide that came
 with the Super Metroid GBA port.
@@ -23,10 +24,14 @@ version of them to port, and the GBA is far too slow to emulate a SNES.
 ## Building
 
 You need clang and lld (LLVM 17 or later; it's built and checked with 17,
-18, 19 and 20; no GCC or devkitARM), CMake, Ninja and Python 3 with the
-`zstandard` module (`pip install zstandard`). To pick a clang that isn't
-the one called `clang`, add `-DGBA_CLANG=clang-20` (for example) to the
-first command.
+18, 19 and 20; no GCC or devkitARM), CMake (3.20 or later), Ninja, git and
+Python 3 with the `zstandard` module (`pip install zstandard`). To pick a
+clang that isn't the one called `clang`, add `-DGBA_CLANG=clang-20` (for
+example) to the first command.
+
+The first command also fetches snesrev's code (with git, at the commit the
+port was checked with) into the build directory and applies
+`patches/smw-gba.patch` to it, so it needs to reach GitHub the first time.
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/gba-toolchain.cmake
@@ -182,8 +187,24 @@ Levels' ending haven't been checked picture by picture.
 
 ## Credits and licenses
 
-The game code in `game/` is snesrev's
-([snesrev/smw](https://github.com/snesrev/smw), MIT; see `game/LICENSE.txt`),
-as are the small deltas in `tools/data/` that derive the two games' ROM
-images from the All-Stars ROM. *Super Mario All-Stars* is Nintendo's; this
-repository contains none of its data.
+This repository's code is dedicated to the public domain under
+[CC0 1.0](LICENSE): use it for anything, no permission or credit needed.
+Two things in it aren't covered:
+
+`patches/smw-gba.patch` changes snesrev's code, so it's under snesrev's MIT
+license (the notice is at its top).
+
+The 156-byte boot logo in `tools/make_cartridge.py` is Nintendo's. It's
+there only because a GBA won't start a cartridge without it.
+
+Not in this repository, fetched when you build: the games' code and the
+small deltas that derive the two games' ROM images from the All-Stars ROM,
+snesrev's ([snesrev/smw](https://github.com/snesrev/smw), MIT). The test
+tools (`tools/setup_tools.sh`) fetch snesrev/smw and
+[mGBA](https://github.com/mgba-emu/mgba) (MPL 2.0) the same way. The sound
+mixer's envelopes follow the S-DSP as LakeSnes (in snesrev/smw) emulates
+it, and `gba/rtl.c` implements the runtime functions snesrev's code calls.
+
+*Super Mario All-Stars* is Nintendo's. This repository contains none of its
+code, graphics, sound or other data, but for the boot logo; the games come
+from your own copy of the ROM.

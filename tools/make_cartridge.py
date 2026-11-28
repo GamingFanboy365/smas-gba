@@ -6,8 +6,9 @@
 The ROM is Super Mario All-Stars (USA), the plain version (not the one with
 Super Mario World), unheadered, sha1 c05817c5b7df2fbfe631563e0b37237156a8f6b6.
 snesrev's code runs SMB1 and The Lost Levels as two 512 KB ROM images it
-derives from that ROM with small zstd deltas (tools/data/*.zst, from
-snesrev/smw, MIT); this script makes the same images and appends them, with
+derives from that ROM with small zstd deltas (snesrev/smw's other/*.zst,
+MIT, which the build copies next to the engine); this script makes the same
+images and appends them, with
 the assets prepared for the GBA, after the engine:
 
     engine, padded to 256 bytes
@@ -33,7 +34,7 @@ GAMES = [
 ]
 
 
-def derive_game_roms(smas):
+def derive_game_roms(smas, delta_dir):
     try:
         import zstandard
     except ImportError:
@@ -41,7 +42,11 @@ def derive_game_roms(smas):
     dict_data = zstandard.ZstdCompressionDict(smas)
     roms = {}
     for tag, delta, sha1, _, _ in GAMES:
-        with open(os.path.join(HERE, 'data', delta), 'rb') as f:
+        path = os.path.join(delta_dir, delta)
+        if not os.path.exists(path):
+            sys.exit('%s not found: build the engine first (the build fetches it from '
+                     'snesrev/smw), or point --deltas at the directory with it' % path)
+        with open(path, 'rb') as f:
             out = zstandard.ZstdDecompressor(dict_data=dict_data).decompress(f.read())
         if hashlib.sha1(out).hexdigest() != sha1:
             sys.exit('%s: derived image has the wrong sha1' % tag)
@@ -92,6 +97,9 @@ def build_assets(roms):
 # The logo a GBA's BIOS checks in the header before it starts a cartridge
 # (bytes 4-159): without it real hardware shows its own logo and stops. The
 # engine leaves the space blank; this is what gbafix writes there.
+# These 156 bytes are Nintendo's, not this project's: they're not covered by
+# the CC0 dedication in LICENSE. They're here only so that cartridges start
+# on real hardware, as every GBA cartridge and tool like gbafix has them.
 HEADER_LOGO = bytes.fromhex(
     '24ffae51699aa2213d84820a84e409ad11248b98c0817f21a352be199309ce20'
     '10464a4af82731ec58c7e83382e3cebf85f4df94ce4b09c194568ac01372a7fc'
@@ -132,6 +140,8 @@ def main():
     ap.add_argument('--rom', required=True, help='Super Mario All-Stars (USA) .sfc')
     ap.add_argument('--engine', required=True, help='smas-engine.gba from the build')
     ap.add_argument('-o', '--out', required=True, help='the cartridge to write')
+    ap.add_argument('--deltas', metavar='DIR',
+                    help="where smb1.zst and smbll.zst are (default: the engine's directory)")
     ap.add_argument('--extract', metavar='DIR',
                     help='also write smb1.sfc and smbll.sfc there, as the cartridge has '
                          'them (for tools/hostrun)')
@@ -144,7 +154,7 @@ def main():
     if hashlib.sha1(smas).hexdigest() != SMAS_SHA1:
         sys.exit('%s is not Super Mario All-Stars (USA): sha1 %s, expected %s'
                  % (args.rom, hashlib.sha1(smas).hexdigest(), SMAS_SHA1))
-    roms = derive_game_roms(smas)
+    roms = derive_game_roms(smas, args.deltas or os.path.dirname(os.path.abspath(args.engine)))
     roms = {tag: patch_menu(tag, rom) for tag, rom in roms.items()}
     if args.extract:
         os.makedirs(args.extract, exist_ok=True)

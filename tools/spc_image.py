@@ -3,7 +3,7 @@
 The game uploads its sound driver, samples and music to the SPC700 once, at
 reset (UploadSPCEngine, UploadMainSampleData, UploadSpuData), and never
 again, so the 64 KB image is made here instead of on the GBA, where the
-decompiled driver (game/smb1/smb1_spc_player.c) reads it straight from the
+decompiled driver (snesrev/smw's smb1/smb1_spc_player.c) reads it straight from the
 cartridge. Its few writes to sound RAM are made here too (see build()).
 
 The samples are BRR, decoded to 16-bit PCM here, so the GBA's mixer only

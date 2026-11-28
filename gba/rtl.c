@@ -5,7 +5,7 @@
 #include "gba_hw.h"
 #include "platform.h"
 #include "snes.h"
-#include "../game/src/types.h"
+#include "types.h"  // snesrev's src/types.h, fetched by the build
 
 EWRAM_BSS uint8_t g_ram[0x20000];
 const uint8_t *g_rom;

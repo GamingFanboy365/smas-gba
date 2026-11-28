@@ -1,0 +1,277 @@
+The GBA port's changes to snesrev's smw (https://github.com/snesrev/smw), at
+commit eae20c65c58930c8b62c76188d259579ad4130f1. The build (CMakeLists.txt)
+fetches that commit and applies this patch to its smb1/, smbll/ and src/
+files (their line endings made LF first). Every change is behind SMAS_GBA:
+1-byte aligned integer types for the ARM7TDMI's misaligned loads, the sound
+driver's GBA entry points and DSP-write filter, and a faster copy in the
+levels' layer 3 scrolling.
+
+Unlike the rest of this repository (CC0, see LICENSE), this patch is a
+modification of snesrev's code and is under its license:
+
+MIT License
+
+Copyright (c) 2023 snesrev
+Copyright (c) 2021 elzo_d
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+diff --git a/smb1/smb1_01.c b/smb1/smb1_01.c
+index 40bfbd9..a25fa6c 100644
+--- a/smb1/smb1_01.c
++++ b/smb1/smb1_01.c
+@@ -508,6 +508,11 @@ void HandleLayersScroll() {
+     ++*(uint16 *)&tempF7;
+   } while (*(uint16 *)&tempF7 != 64);
+   layers_scroll_0EEC = (layers_scroll_0EEC + 4) & 0x1FF;
++#if defined(SMAS_GBA)
++  // The same copies, 32 values at a time (this runs every frame under water).
++  for (i = 1; i != 8; i++)
++    memcpy(&layer3_tilemap_upload_buf[i * 32], &layer3_tilemap_upload_buf[0], 64);
++#else
+   for (i = 62; (i & 0x80u) == 0; i -= 2) {
+     v6 = i >> 1;
+     v7 = layer3_tilemap_upload_buf[v6];
+@@ -519,6 +524,7 @@ void HandleLayersScroll() {
+     layer3_tilemap_upload_buf[v6 + 192] = v7;
+     layer3_tilemap_upload_buf[v6 + 224] = v7;
+   }
++#endif
+ }
+ 
+ void CODE_048B49() {
+diff --git a/smb1/smb1_spc_player.c b/smb1/smb1_spc_player.c
+index 23be271..82ff704 100644
+--- a/smb1/smb1_spc_player.c
++++ b/smb1/smb1_spc_player.c
+@@ -6,9 +6,22 @@
+ #include <assert.h>
+ #include <stddef.h>
+ #include "../src/types.h"
++#if defined(SMAS_GBA)
++// This file is built with the integer types aligned as usual (see
++// CMakeLists.txt): its own structs are aligned, and its 16-bit reads of sound
++// RAM, which can be at odd addresses, are made a byte at a time here.
++#undef WORD
++#define WORD(x) ((uint16)((&(x))[0] | (&(x))[1] << 8))
++// On the GBA the DSP is gba/mixer.iwram.c, and the sound RAM is an image in
++// the cartridge, made by tools/spc_image.py with this driver's own writes to
++// it at reset already made; the driver only reads it.
++#include "gba_dsp.h"  // gba/gba_dsp.h
++#include <stdio.h>
++#else
+ #include "../src/snes/spc.h"
+ #include "../src/snes/dsp_regs.h"
+ #include "../src/tracing.h"
++#endif
+ 
+ typedef struct Channel {
+   uint16 pattern_cur_ptr;
+@@ -138,7 +151,11 @@ typedef struct SmasSpcPlayer {
+   uint8 var_3F8;
+   Channel channel[8];
+   uint8 input_ports[4];
++#if defined(SMAS_GBA)
++  uint8 *ram;
++#else
+   uint8 ram[65536]; // rest of ram
++#endif
+ } SmasSpcPlayer;
+ typedef struct MemMap {
+   uint16 off, org_off;
+@@ -305,6 +322,14 @@ static const uint8 kEffectByteLength[27] = { 1, 1, 2, 3, 0, 1, 2, 1, 2, 1, 1, 3,
+ 
+ 
+ static void Dsp_Write(SmasSpcPlayer *p, uint8 reg, uint8 value) {
++#if defined(SMAS_GBA)
++  // The driver rewrites most registers every tick, unchanged: those stop
++  // here (gba/audio.c keeps the registers' values). KON and KOF act when
++  // written, so they always go through.
++  extern uint8 g_dsp_shadow[128];
++  if (reg != KON && reg != KOF && g_dsp_shadow[reg & 0x7f] == value)
++    return;
++#endif
+   DspRegWriteHistory *hist = p->reg_write_history;
+   if (hist) {
+     if (hist->count < 256) {
+@@ -371,7 +396,9 @@ static inline void Chan_DoAnyFade(uint16 *p, uint16 add, uint8 target, uint8 con
+ }
+ 
+ static void Spc_Reset(SmasSpcPlayer *p) {
++#if !defined(SMAS_GBA)
+   memset(p->ram, 0, 0x500);
++#endif
+ 
+   SmasSpcPlayer_CopyVariablesFromRam(p);
+ 
+@@ -511,7 +538,13 @@ static void WritePitch(SmasSpcPlayer *p, Channel *c, uint16 pitch) {
+ }
+ 
+ static void SomeRandomStuff(SmasSpcPlayer *p) {
++#if defined(SMAS_GBA)
++  // The mixer makes this noise sample itself; the blocks go nowhere.
++  static uint8 scratch[0x3f * 4 + 0x40];
++  uint8 *rp = scratch + (--p->somerandomstuff_ctr & 3) * 0x3f;
++#else
+   uint8 *rp = p->ram + 0xfe00 + (--p->somerandomstuff_ctr & 3) * 0x3f;
++#endif
+   for (int i = 0; i < 7; i++) {
+     rp += 1;
+     for (int j = 0; j < 4; j++) {
+@@ -526,6 +559,7 @@ static void SomeRandomStuff(SmasSpcPlayer *p) {
+ }
+ 
+ static void SomeRandomStuff_Init(SmasSpcPlayer *p) {
++#if !defined(SMAS_GBA)
+   for (int i = 0; i < 0x1b; i++)
+     p->ram[0xfe00 + i * 9] = 0x96;
+   p->ram[0xfe00 + 0x1b * 9] = 0x97;
+@@ -533,6 +567,7 @@ static void SomeRandomStuff_Init(SmasSpcPlayer *p) {
+   p->ram[0x3c81] = 0xfe;
+   p->ram[0x3c82] = 0;
+   p->ram[0x3c83] = 0xfe;
++#endif
+   if (p->lfsr_value == 0)
+     p->lfsr_value = 1;
+ }
+@@ -913,6 +948,7 @@ static void SmasSpcPlayer_Upload(SpcPlayer *p_in, const uint8_t *data) {
+   Dsp_Write(p, EVOLR, 0);
+   Dsp_Write(p, KOF, 0xff);
+ 
++#if !defined(SMAS_GBA)
+   for (;;) {
+     int numbytes = *(uint16 *)(data);
+     if (numbytes == 0)
+@@ -923,6 +959,7 @@ static void SmasSpcPlayer_Upload(SpcPlayer *p_in, const uint8_t *data) {
+       p->ram[target++ & 0xffff] = *data++;
+     } while (--numbytes);
+   }
++#endif
+   p->pause_music_ctr = 0;
+   p->base.port_to_snes[0] = 0;
+   p->base.port_to_snes[1] = 0;
+@@ -1588,6 +1625,30 @@ static void SmasSpcPlayer_Initialize(SpcPlayer *p_in) {
+   Spc_Loop_Part1(p);
+ }
+ 
++#if defined(SMAS_GBA)
++// One tick of the driver's timer, every 64 of the DSP's samples (2 ms): what
++// SmasSpcPlayer_GenerateSamples does between DSP samples on the PC.
++void SmasSpcPlayer_Tick(SpcPlayer *p_in) {
++  SmasSpcPlayer *p = (SmasSpcPlayer *)p_in;
++  Spc_Loop_Part2(p, 1);
++  Spc_Loop_Part1(p);
++}
++
++SpcPlayer *SmasSpcPlayer_CreateWithRam(uint8 *ram) {
++  static SmasSpcPlayer player;
++  SmasSpcPlayer *p = &player;
++  memset(p, 0, sizeof(SmasSpcPlayer));
++  p->ram = ram;
++  p->base.dsp = dsp_init(ram);
++  p->base.ram = ram;
++  p->base.initialize = &SmasSpcPlayer_Initialize;
++  p->base.gen_samples = NULL;
++  p->base.upload = &SmasSpcPlayer_Upload;
++  p->base.copy_vars = &SmasSpcPlayer_CopyVariables;
++  p->reg_write_history = 0;
++  return &p->base;
++}
++#else
+ static void SmasSpcPlayer_GenerateSamples(SpcPlayer *p_in) {
+   SmasSpcPlayer *p = (SmasSpcPlayer *)p_in;
+   assert(p->timer_cycles <= 64);
+@@ -1615,6 +1676,9 @@ static void SmasSpcPlayer_GenerateSamples(SpcPlayer *p_in) {
+   }
+ }
+ 
++#endif  // !SMAS_GBA
++
++#if !defined(SMAS_GBA)
+ SpcPlayer *SmasSpcPlayer_Create(void) {
+   SmasSpcPlayer *p = (SmasSpcPlayer *)malloc(sizeof(SmasSpcPlayer));
+   memset(p, 0, sizeof(SmasSpcPlayer));
+@@ -1627,6 +1691,7 @@ SpcPlayer *SmasSpcPlayer_Create(void) {
+   p->reg_write_history = 0;
+   return &p->base;
+ }
++#endif  // !SMAS_GBA
+ 
+ 
+ // =======================================
+diff --git a/smbll/smbll_01.c b/smbll/smbll_01.c
+index 09fdcaa..87e8ca2 100644
+--- a/smbll/smbll_01.c
++++ b/smbll/smbll_01.c
+@@ -263,6 +263,11 @@ void Smbll_HandleLayersScroll() {
+     ++*(uint16 *)&tempF7;
+   } while (*(uint16 *)&tempF7 != 64);
+   layers_scroll_0EEC = (layers_scroll_0EEC + 4) & 0x1FF;
++#if defined(SMAS_GBA)
++  // The same copies, 32 values at a time (this runs every frame under water).
++  for (i = 1; i != 8; i++)
++    memcpy(&layer3_tilemap_upload_buf[i * 32], &layer3_tilemap_upload_buf[0], 64);
++#else
+   for (i = 62; (i & 0x80u) == 0; i -= 2) {
+     v6 = i >> 1;
+     v7 = layer3_tilemap_upload_buf[v6];
+@@ -274,6 +279,7 @@ void Smbll_HandleLayersScroll() {
+     layer3_tilemap_upload_buf[v6 + 192] = v7;
+     layer3_tilemap_upload_buf[v6 + 224] = v7;
+   }
++#endif
+ }
+ 
+ void Smbll_CODE_048B49() {
+diff --git a/src/types.h b/src/types.h
+index 16ca609..9bb7cb9 100644
+--- a/src/types.h
++++ b/src/types.h
+@@ -1,7 +1,9 @@
+ #ifndef SM_TYPES_H_
+ #define SM_TYPES_H_
+ 
++#ifdef _MSC_VER
+ #pragma warning(disable: 4244)
++#endif
+ 
+ #include <stdint.h>
+ #include <stdlib.h>
+@@ -18,10 +20,21 @@
+ 
+ typedef uint8_t uint8;
+ typedef int8_t int8;
++#if defined(SMAS_GBA) && !defined(SMAS_GBA_ALIGNED_TYPES)
++// The game reads 16- and 32-bit values from SNES data at any address. The
++// ARM7TDMI doesn't fault on a misaligned load, it rotates the word and
++// returns garbage, so on the GBA these types are 1-byte aligned and the
++// compiler loads them a byte at a time.
++typedef uint16_t __attribute__((aligned(1))) uint16;
++typedef int16_t __attribute__((aligned(1))) int16;
++typedef uint32_t __attribute__((aligned(1))) uint32;
++typedef int32_t __attribute__((aligned(1))) int32;
++#else
+ typedef uint16_t uint16;
+ typedef int16_t int16;
+ typedef uint32_t uint32;
+ typedef int32_t int32;
++#endif
+ typedef uint64_t uint64;
+ typedef int64_t int64;
+ typedef unsigned int uint;

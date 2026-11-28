@@ -15,8 +15,8 @@
 #include "platform.h"
 #include "mixer.h"
 #include "audio.h"
-#include "../game/src/smw_spc_player.h"
-#include "../game/src/gba_dsp.h"
+#include "smw_spc_player.h"  // snesrev's, fetched by the build
+#include "gba_dsp.h"
 
 SpcPlayer *SmasSpcPlayer_CreateWithRam(uint8_t *ram);
 void SmasSpcPlayer_Tick(SpcPlayer *p);

@@ -16,7 +16,7 @@
 #include "snes.h"
 #include "gba_hw.h"
 #include "platform.h"
-#include "../game/src/snes/snes_regs.h"
+#include "snes/snes_regs.h"  // snesrev's, fetched by the build
 
 Snes g_snes_state;
 EWRAM_BSS uint16_t g_snes_vram[0x8000];
