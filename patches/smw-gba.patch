@@ -4,7 +4,8 @@ fetches that commit and applies this patch to its smb1/, smbll/ and src/
 files (their line endings made LF first). Every change is behind SMAS_GBA:
 1-byte aligned integer types for the ARM7TDMI's misaligned loads, the sound
 driver's GBA entry points and DSP-write filter, and a faster copy in the
-levels' layer 3 scrolling.
+levels' layer 3 scrolling. But for one behind SMAS_BRICK_FIX, for a separate
+build: BMF54123's brick fix, in both games' BrickShatter.
 
 Unlike the rest of this repository (CC0, see LICENSE), this patch is a
 modification of snesrev's code and is under its license:
@@ -275,3 +276,41 @@ index 16ca609..9bb7cb9 100644
  typedef uint64_t uint64;
  typedef int64_t int64;
  typedef unsigned int uint;
+diff --git a/smb1/smb1_00.c b/smb1/smb1_00.c
+--- a/smb1/smb1_00.c
++++ b/smb1/smb1_00.c
+@@ -4732,7 +4732,15 @@ void BrickShatter() {
+   if (!sound_ch3)
+     sound_ch3 = 7;
+   SpawnBrickChunks(v0);
++#ifdef SMAS_BRICK_FIX
++  // The brick fix (BMF54123's SNES patch, romhacking.net hack 167):
++  // Mario stops rising, with the bump sound, as when he hits a block
++  // that doesn't break.
++  obj_yspeed.player = 1;
++  sound_ch1 = 1;
++#else
+   obj_yspeed.player = -2;
++#endif
+   digit_modifier[5] = 5;
+   AddToScore();
+ }
+diff --git a/smbll/smbll_00.c b/smbll/smbll_00.c
+--- a/smbll/smbll_00.c
++++ b/smbll/smbll_00.c
+@@ -4816,7 +4816,15 @@ void Smbll_BrickShatter() {
+   if (!sound_ch3)
+     sound_ch3 = 7;
+   Smbll_SpawnBrickChunks(v0);
++#ifdef SMAS_BRICK_FIX
++  // The brick fix (BMF54123's SNES patch, romhacking.net hack 167):
++  // Mario stops rising, with the bump sound, as when he hits a block
++  // that doesn't break.
++  obj_yspeed.player = 1;
++  sound_ch1 = 1;
++#else
+   obj_yspeed.player = -2;
++#endif
+   digit_modifier[5] = 5;
+   Smbll_AddToScore();
+ }

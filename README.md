@@ -50,6 +50,27 @@ Mario World*, unheadered or headered, sha1
 python3 tools/make_cartridge.py --rom smas.sfc --engine build/smas-engine.gba -o smas.gba
 ```
 
+**The brick fix build.** A separate cartridge, not the default, with
+BMF54123's brick fix (romhacking.net hack 167, for the SNES All-Stars) in
+both games: in All-Stars, when big Mario breaks a brick he keeps rising,
+so one jump can break a second brick above it; with the fix he falls back
+as he does from a block that doesn't break, with its bump sound. The SNES
+patch can't be applied to this port (it runs snesrev's C version of the
+games, not the SNES code), so the same change is made in C, behind
+`SMAS_BRICK_FIX` in `patches/smw-gba.patch`. Build it in its own directory:
+
+```bash
+cmake -S . -B build-brick -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/gba-toolchain.cmake -DSMAS_BRICK_FIX=ON
+```
+
+```bash
+ninja -C build-brick
+```
+
+```bash
+python3 tools/make_cartridge.py --rom smas.sfc --engine build-brick/smas-engine.gba -o smas-brickfix.gba
+```
+
 `smas.gba` runs in GBA emulators (it's tested in mGBA and in VBA-M) and is
 made for real hardware too: `make_cartridge.py` completes the header (the
 logo the BIOS checks, the checksum), so no `gbafix` is needed, the save type
@@ -213,6 +234,9 @@ Two things in it aren't covered:
 
 `patches/smw-gba.patch` changes snesrev's code, so it's under snesrev's MIT
 license (the notice is at its top).
+
+The brick fix build's change follows BMF54123's SNES patch (with updates by
+Blittle McNilsen), romhacking.net hack 167; credit for the fix is theirs.
 
 The 156-byte boot logo in `tools/make_cartridge.py` is Nintendo's. It's
 there only because a GBA won't start a cartridge without it.

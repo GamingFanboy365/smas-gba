@@ -6,6 +6,8 @@ project(smas_gba C ASM)
 set(SMAS_TRACE OFF CACHE BOOL "Log the joypad and a RAM hash every frame")
 set(SMAS_CART_TIMING_TEST_FAIL OFF CACHE BOOL
     "Test build: the cart timing test fails, as on a slow flash cart (gba/cartbus.iwram.c)")
+set(SMAS_BRICK_FIX OFF CACHE BOOL
+    "A separate build with the brick fix: Mario stops rising when he breaks a brick")
 
 # The games' code is snesrev's (https://github.com/snesrev/smw, MIT), not in
 # this repository: it's fetched at this commit and patches/smw-gba.patch
@@ -22,7 +24,8 @@ FetchContent_Declare(smw
   SOURCE_SUBDIR no-cmake-project)   # fetched only, nothing of it is built by CMake
 FetchContent_MakeAvailable(smw)
 set(SMW_DIR ${smw_SOURCE_DIR})
-set(SMW_PATCHED_FILES smb1/smb1_01.c smb1/smb1_spc_player.c smbll/smbll_01.c src/types.h)
+set(SMW_PATCHED_FILES smb1/smb1_00.c smb1/smb1_01.c smb1/smb1_spc_player.c smbll/smbll_00.c
+    smbll/smbll_01.c src/types.h)
 file(SHA256 ${CMAKE_SOURCE_DIR}/patches/smw-gba.patch SMW_PATCH_HASH)
 set(SMW_STAMP ${SMW_DIR}/.smas-gba-patched)
 set(SMW_STAMP_HASH "")
@@ -76,6 +79,9 @@ if(SMAS_TRACE)
 endif()
 if(SMAS_CART_TIMING_TEST_FAIL)
   target_compile_definitions(smas.elf PRIVATE SMAS_CART_TIMING_TEST_FAIL=1)
+endif()
+if(SMAS_BRICK_FIX)
+  target_compile_definitions(smas.elf PRIVATE SMAS_BRICK_FIX=1)
 endif()
 target_compile_options(smas.elf PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-O2 -g -std=gnu11 -fno-strict-aliasing -ffunction-sections -fdata-sections
