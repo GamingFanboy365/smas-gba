@@ -55,7 +55,10 @@ made for real hardware too: `make_cartridge.py` completes the header (the
 logo the BIOS checks, the checksum), so no `gbafix` is needed, the save type
 is marked for flash cartridges (`SRAM_V113`, 32 KB), and the startup code
 resets whatever a cartridge's menu left in the video and sound hardware. A
-player has run it on an EZ-Flash Omega in a GBA SP.
+player has run it on an EZ-Flash Omega in a GBA SP, and another on a
+SuperCard SD. The SuperCard, like with most games, needs the cartridge
+patched first: without it, a white screen. That player used SuperFW's
+online patcher, <https://patchtool.superfw.davidgf.net/>.
 
 The port needs a retail game's cartridge speed (WAITCNT 3/1 wait states with
 prefetch) for its 60 frames a second, and some flash and reproduction carts
