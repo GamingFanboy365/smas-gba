@@ -57,6 +57,16 @@ is marked for flash cartridges (`SRAM_V113`, 32 KB), and the startup code
 resets whatever a cartridge's menu left in the video and sound hardware. A
 player has run it on an EZ-Flash Omega in a GBA SP.
 
+The port needs a retail game's cartridge speed (WAITCNT 3/1 wait states with
+prefetch) for its 60 frames a second, and some flash and reproduction carts
+can't keep up: set blindly, that shows only a white screen. So at power-on
+it reads its own program at the slow timing and then at the fast one, from
+IWRAM where a slow cart can't crash it, and keeps the slow, safe timing if
+anything reads differently. Hold Select while switching on to skip the test
+and use the safe timing (for a cart that passes it but still misbehaves).
+The safe timing plays, though not always at full speed. A build that always
+acts as a failing cart, for testing: `-DSMAS_CART_TIMING_TEST_FAIL=ON`.
+
 ## Playing
 
 A game select comes first: Up, Down or Select to choose (with the cursor
@@ -71,7 +81,14 @@ remembered.
 | B or R | run, fireballs (the SNES's Y) |
 | Start | pause menu: continue, save and continue, save and quit |
 | Select | menus |
+| L | held when starting a 1 PLAYER GAME in Super Mario Bros.: play as Luigi |
 | A + B + Select + Start | save and go back to the game select |
+
+**Luigi in Super Mario Bros.** A two-player game alternates turns on one
+GBA, as in the Classic NES Series: whoever's turn it is plays with the
+GBA's buttons. Hold L while starting a 1 PLAYER GAME to play it as Luigi,
+as in the Lost Levels' Luigi game (this one is this port's own addition;
+SMB1's Luigi has Mario's jump and grip, as in All-Stars' two-player game).
 
 Save and quit, in the pause or Game Over menu, goes back to the game select,
 as in All-Stars. A pressed while a menu is up chooses; held down from play
@@ -153,7 +170,7 @@ tools/hostrun/hostrun roms/smb1.sfc -n 900 -k "-*200 start*2 -*150 start*2 -*150
 ```
 
 ```bash
-tools/mgba/smrun smas.gba -n 1200 -f $(llvm-nm build/smas.elf | awk '/ g_game_frame$/{print $1}') -K "-*30 a*2 -*10" -k "-*200 start*2 -*150 start*2 -*150 start*2 -*100 right*300" -s 600,800 -o out
+tools/mgba/smrun smas.gba -n 1200 -f $(llvm-nm build/smas.elf | awk '/ g_game_frame$/{print $1}') -K "-*60 a*2 -*10" -k "-*200 start*2 -*150 start*2 -*150 start*2 -*100 right*300" -s 600,800 -o out
 ```
 
 `tools/sweep.py` does that for every level of a game, from its start and

@@ -74,7 +74,7 @@ def run_one(args, game, world, level, halfway):
         subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
     except subprocess.TimeoutExpired:
         return tag, d, ''   # the game itself hangs there, in the original too
-    menu = '-*30 a*2 -*10' if game == 'smb1' else '-*30 down*2 -*5 a*2 -*10'
+    menu = '-*60 a*2 -*10' if game == 'smb1' else '-*60 down*2 -*5 a*2 -*10'
     cmd = [os.path.join(HERE, 'mgba', 'smrun'), args.cart, '-n', str(NFRAMES * 2 + 400),
            '-f', args.frame_addr, '-F', args.shown_addr, '-r', args.ram_addr, '-K', menu, '-k', script, '-s', SHOTS,
            '-o', d, '-q']

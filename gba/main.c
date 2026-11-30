@@ -10,6 +10,7 @@
 #include "audio.h"
 #include "irq.h"
 #include "menu.h"
+#include "cartbus.h"
 
 // SMB1's RAM (the same addresses in both games).
 #define RAM8(a) (g_ram[a])
@@ -25,6 +26,12 @@ enum {
   kRam_EnemySprOffset = 0xb46,  // enemy_obj_id[6]: its OAM entries from 64 + this / 4
   kEnemyLakitu = 17,
   kRam_World = 0x75f,
+  kRam_CurrentPlayer = 0x753,  // 1: Luigi's turn
+  kRam_NumPlayers = 0x77a,     // SMB1's player select: 0 for 1 PLAYER GAME
+  kRam_PlayerSelect = 0x55,    // SMB1's title: its player select is showing
+  kRam_LuigiGraphics = 0xec2,  // SMB1: Luigi's sprites
+  kRam_Lives = 0x75a,          // the current player's lives
+  kRam_OtherLives = 0x761,     // the other player's (SMB1)
   kRam_CutsceneFlag = 0x1680, // cutscene_var1680: Peach in every castle
 };
 
@@ -173,6 +180,29 @@ static bool SoftResetHeld(void) {
   return k == (KEY_A | KEY_B | KEY_SELECT | KEY_START);
 }
 
+// A Luigi game in SMB1, as the Lost Levels have: L held when 1 PLAYER GAME
+// starts makes Luigi the current player, as his turn in a two-player game
+// does, so his sprites, name, score and the game's reading of the joypad
+// follow. (This port's own addition: All-Stars' SMB1 has no such choice.)
+// The save keeps the lives in player order, Mario's first, and a one-player
+// game loads the first; so in Luigi's game Mario's unused count follows his.
+static bool s_luigi_chosen;
+static void LuigiGameChoice(void) {
+  if (RAM8(kRam_GameMode) != 0) {  // the game has started: keep what it has
+    s_luigi_chosen = false;
+    if (RAM8(kRam_NumPlayers) == 0 && RAM8(kRam_CurrentPlayer) == 1)
+      RAM8(kRam_OtherLives) = RAM8(kRam_Lives);
+    return;
+  }
+  bool want = RAM8(kRam_PlayerSelect) && RAM8(kRam_NumPlayers) == 0 &&
+              (~REG_KEYINPUT & KEY_L);
+  if (want || s_luigi_chosen) {
+    RAM8(kRam_CurrentPlayer) = want;
+    RAM8(kRam_LuigiGraphics) = want;
+    s_luigi_chosen = want;
+  }
+}
+
 static void RunGame(void) {
   ViewMap vm;
   uint32_t frames = 0, vb_start = g_vblank_count;
@@ -185,7 +215,16 @@ static void RunGame(void) {
       return;
     }
     uint32_t t0 = CycleCount();
-    if (GameRunFrame(ReadJoypad())) {
+    uint16_t joy = ReadJoypad();
+    bool smb1 = g_game == &kGames[0];
+    if (smb1) LuigiGameChoice();
+    // One GBA for two players, as in the Classic NES Series: in SMB1 the
+    // buttons go to the second SNES joypad on Luigi's turn (the game reads
+    // the current player's). Not on the title, where the second joypad's
+    // Start means something else. (The Lost Levels' Luigi game reads the
+    // first.)
+    bool luigi = smb1 && RAM8(kRam_GameMode) != 0 && RAM8(kRam_CurrentPlayer) == 1;
+    if (GameRunFrame(luigi ? 0 : joy, luigi ? joy : 0)) {
       // Save & Quit: back to the game select, as All-Stars goes back to its
       // own menu.
       GameSyncSram(true);
@@ -243,7 +282,8 @@ static void HardwareReset(void) {
 
 int main(void) {
   HardwareReset();
-  REG_WAITCNT = 0x4317;  // ROM 3/1 wait states with prefetch, SRAM 8
+  // The cartridge's timing: fast if the cart keeps up (cartbus.iwram.c).
+  CartTimingSetup();
   REG_DISPCNT = DCNT_BLANK;
   // Timers 2 and 3: a cycle counter.
   REG_TM_CNT_H(2) = 0;
@@ -256,7 +296,8 @@ int main(void) {
   IrqInit();
   RenderInit();
   AudioInit();
-  printf("smas-gba: start");
+  printf("smas-gba: start (cart timing %s)", g_cart_timing == kCartTimingFast ? "fast"
+         : g_cart_timing == kCartTimingFailed ? "safe: the cart failed the test" : "safe: SELECT held");
 
   for (;;) {
     int choice = MenuRun();

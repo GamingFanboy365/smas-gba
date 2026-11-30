@@ -4,6 +4,8 @@ project(smas_gba C ASM)
 # The engine: the GBA port with no game data. tools/make_cartridge.py
 # appends the games from the player's own Super Mario All-Stars ROM.
 set(SMAS_TRACE OFF CACHE BOOL "Log the joypad and a RAM hash every frame")
+set(SMAS_CART_TIMING_TEST_FAIL OFF CACHE BOOL
+    "Test build: the cart timing test fails, as on a slow flash cart (gba/cartbus.iwram.c)")
 
 # The games' code is snesrev's (https://github.com/snesrev/smw, MIT), not in
 # this repository: it's fetched at this commit and patches/smw-gba.patch
@@ -63,7 +65,7 @@ set(GBA_SRCS
   gba/crt0.S gba/aeabi.S
   gba/libc/string.iwram.c gba/libc/misc.c
   gba/main.c gba/menu.c gba/irq.c gba/game.c gba/cart.c gba/rtl.c gba/snes_hw.iwram.c
-  gba/render.iwram.c)
+  gba/render.iwram.c gba/cartbus.iwram.c)
 list(APPEND GBA_SRCS gba/audio.c gba/mixer.iwram.c gba/mixer_asm.S ${SMW_DIR}/smb1/smb1_spc_player.c)
 
 add_executable(smas.elf ${GBA_SRCS} ${GAME_SRCS})
@@ -71,6 +73,9 @@ target_include_directories(smas.elf PRIVATE gba/libc/include gba ${SMW_DIR}/src)
 target_compile_definitions(smas.elf PRIVATE SMAS_GBA=1)
 if(SMAS_TRACE)
   target_compile_definitions(smas.elf PRIVATE SMAS_TRACE=1)
+endif()
+if(SMAS_CART_TIMING_TEST_FAIL)
+  target_compile_definitions(smas.elf PRIVATE SMAS_CART_TIMING_TEST_FAIL=1)
 endif()
 target_compile_options(smas.elf PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-O2 -g -std=gnu11 -fno-strict-aliasing -ffunction-sections -fdata-sections

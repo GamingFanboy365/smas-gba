@@ -51,9 +51,10 @@ void GameStart(const GameDef *game) {
   s_need_reset = true;
 }
 
-bool GameRunFrame(uint16_t joy1) {
+bool GameRunFrame(uint16_t joy1, uint16_t joy2) {
   g_game_frame++;
   g_snes->joy1 = joy1;
+  g_snes->joy2 = joy2;
   if (s_need_reset) {
     s_need_reset = false;
     g_game->reset();
