@@ -4,8 +4,9 @@ fetches that commit and applies this patch to its smb1/, smbll/ and src/
 files (their line endings made LF first). Every change is behind SMAS_GBA:
 1-byte aligned integer types for the ARM7TDMI's misaligned loads, the sound
 driver's GBA entry points and DSP-write filter, and a faster copy in the
-levels' layer 3 scrolling. But for one behind SMAS_BRICK_FIX, for a separate
-build: BMF54123's brick fix, in both games' BrickShatter.
+levels' layer 3 scrolling, and Luigi's name on SMB1's status bar in the
+port's one-player Luigi game. But for one behind SMAS_BRICK_FIX, for a
+separate build: BMF54123's brick fix, in both games' BrickShatter.
 
 Unlike the rest of this repository (CC0, see LICENSE), this patch is a
 modification of snesrev's code and is under its license:
@@ -279,7 +280,21 @@ index 16ca609..9bb7cb9 100644
 diff --git a/smb1/smb1_00.c b/smb1/smb1_00.c
 --- a/smb1/smb1_00.c
 +++ b/smb1/smb1_00.c
-@@ -4732,7 +4732,15 @@ void BrickShatter() {
+@@ -1370,7 +1370,13 @@ uint8 WriteGameText(uint8 a) {
+     if (player_hard_mode_flag)
+       vram_buffer1[v4 + 43] = 42;
+     v3 = (uint8)(level_number + 1);
++#ifdef SMAS_GBA
++  // The GBA port's Luigi game (a one-player game as Luigi): his name on the
++  // status bar too (text 0), not only in a two-player game.
++  } else if ((number_of_players || tempF3 == 0) && current_player_mirror) {
++#else
+   } else if (number_of_players && current_player_mirror) {
++#endif
+     v8 = vram_buffer1_offset + 9;
+     if (tempF3 == 4 || tempF3 == 6) {
+       do {
+@@ -4732,7 +4738,15 @@ void BrickShatter() {
    if (!sound_ch3)
      sound_ch3 = 7;
    SpawnBrickChunks(v0);
